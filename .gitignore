@@ -3,3 +3,4 @@ slprj/
 *.asv
 *.autosave
 *.mex*
+!rbd.mexw64
