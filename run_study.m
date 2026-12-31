@@ -1,0 +1,6 @@
+function S = run_study()
+%RUN_STUDY  Explore two different vessels in three ways and compare with the most that can be seen at all. About 8 min.
+p = snake_params(); how = {'gain','near','straight'}; S = struct(); fprintf('Vessel  way of choosing     surface seen   head travel   to reach 80 %% of what can be seen\n'); for k = 1:2, W = vessel(k); [m,U] = reachable(W,p); S.max(k) = m; for j = 1:3, r = explore(W,p,how{j},25); i = find(r.seen>=0.8*m,1); if isempty(i), t = 'never'; else, t = sprintf('%.1f m',r.moved(i)); end, s = struct('seen',r.seen,'moved',r.moved,'goal',r.goal,'final',r.final,'length',r.length,'wrong',r.wrong); if j==1, s.path = r.path; s.V = r.V; end, S.run{k,j} = s; fprintf('%d       %-18s %5.1f %%        %5.1f m       %s   (cells wrongly solid %.2f %%)\n',k,how{j},100*r.final,r.length,t,100*r.wrong); end, fprintf('%d       all poses, map known %5.1f %%   (%d poses can be reached)\n',k,100*m,U); end
+S.p = p; save('data/study.mat','-struct','S');
+end
+function [m,n] = reachable(W,p), V = ones(W.n); V(~W.S) = -1; N = grow_tree(W,V,p,[-0.02 0 0 1 0 0]); n = numel(N.par); s = RandStream('twister','Seed',2); M = zeros(W.n); k = randi(s,n,1200,1); for i = k', M = look(W,M,p,frame([N.pos(i,:) N.dir(i,:)])); end, m = nnz(M>0&W.skin)/nnz(W.skin); end

@@ -1,0 +1,10 @@
+function r = run_dynamics(W,path,s0,s1,p,mode,o)
+%RUN_DYNAMICS  Drive the head from s0 to s1 along a path with real joint drives and compare controllers.
+% mode: 'pd' = joint springs only, 'pd+gravity' = plus the weight, 'model' = full model (computed torque). The controller's masses are wrong by o.err.
+d = struct('err',0.10,'dt',1e-3); if nargin>6, for f = fieldnames(o)', d.(f{1}) = o.(f{1}); end, end, D = single(bwdist(W.S))*W.c-W.c/2; tr = 0.8; Tm = (s1-s0)/p.speed+tr; tq = 0:0.05:Tm; a0 = p.speed/tr; sr = @(t) s0+(t<tr).*a0.*t.^2/2+(t>=tr).*(p.speed*(t-tr/2)-(t>Tm-tr).*a0.*(t-Tm+tr).^2/2);
+n = 2*p.n+1; Q = zeros(n,numel(tq)); K = zeros(3,numel(tq)); for i = 1:numel(tq), [Q(:,i),J] = body_pose(path,sr(tq(i)),p); K(:,i) = J(end,:)'; end, pp = spline(tq,Q); head = spline(tq,K); d1 = fnd(pp); d2 = fnd(d1); M = snake_model(p); C = snake_model(p,1+d.err); np = numel(M.pbody); x = [ppval(pp,0);zeros(n,1);zeros(3*np,1)]; z = zeros(n,1); m = round(Tm/(2*d.dt)); r = struct('t',zeros(m,1),'err',zeros(m,1),'tau',zeros(m,1),'clear',inf);
+for i = 1:m, t = (i-1)*2*d.dt; qr = ppval(pp,t); vr = ppval(d1,t); u = struct('tau',z,'kp',[2e4;300*ones(n-1,1)],'kd',[600;8*ones(n-1,1)],'q',qr,'v',vr,'push',[0 0 0 0]);
+    if strcmp(mode,'pd+gravity'), c = rbd('dyn',C,[qr;z;zeros(3*np,1)]); u.tau = c.C; elseif strcmp(mode,'model'), c = rbd('dyn',C,x); e = qr-x(1:n); u.tau = c.H*(ppval(d2,t)+400*e+40*(vr-x(n+1:2*n)))+M.rotor'.*(ppval(d2,t)+400*e)+c.C+M.friction'.*tanh(vr/0.02)+M.damping'.*vr; u.kp = z; u.kd = M.rotor'*40; end
+    [x,f] = rbd('step',M,x,u,2,d.dt); if ~f.ok, r.err(i:end) = inf; break, end, if mod(i,10)==1, g = rbd('dyn',M,x); J = ppval(head,t+2*d.dt); r.err(i) = norm(g.P(:,end)-J); X = [g.P g.P(:,2:end)/2+g.P(:,1:end-1)/2]'; k = X(:,1)>-0.09; if any(k), k = cellidx(W,X(k,1),X(k,2),X(k,3)); if any(k==0), r.clear = 0; else, r.clear = min(r.clear,min(D(k))); end, end, else, r.err(i) = r.err(i-1); end, r.t(i) = t; r.tau(i) = max(abs(f.tau(2:n))); end, r.clear = double(r.clear)-p.radius; r.x = x;
+end
+function d = fnd(pp), [b,c,~,k,dm] = unmkpp(pp); d = mkpp(b,c(:,1:k-1).*(k-1:-1:1),dm); end
